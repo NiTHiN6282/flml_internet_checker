@@ -1,3 +1,7 @@
+## 4.0.1
+
+- Shortened the package description in `pubspec.yaml` to meet pub.dev's 60-180 character guideline.
+
 ## 4.0.0
 
 ### Bug fixes

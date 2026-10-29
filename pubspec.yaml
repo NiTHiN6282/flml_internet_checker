@@ -1,6 +1,6 @@
 name: flml_internet_checker
-description: A zero-dependency, highly customizable internet connectivity checker for Flutter. Detects real internet access (not just Wi-Fi), with blocking screens, banners, route exclusions and WASM support.
-version: 4.0.0
+description: A zero-dependency internet connectivity checker for Flutter. Detects real internet access (not just Wi-Fi) with blocking screens, banners, route exclusions and WASM support.
+version: 4.0.1
 homepage: https://github.com/NiTHiN6282/flml_internet_checker
 repository: https://github.com/NiTHiN6282/flml_internet_checker
 issue_tracker: https://github.com/NiTHiN6282/flml_internet_checker/issues
