@@ -1,5 +1,6 @@
 import 'package:flml_internet_checker/flml_internet_checker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -16,6 +17,18 @@ void main() {
 
   /// Stops polling so no timers are left pending when the test ends.
   void stopPolling() => checker.stopPolling();
+
+  /// The background color of the blocking offline screen.
+  Color? offlineBackground(WidgetTester tester) => tester
+      .widget<ColoredBox>(
+        find
+            .ancestor(
+              of: find.text('No Internet Connection'),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      )
+      .color;
 
   setUp(() async {
     online = true;
@@ -234,15 +247,111 @@ void main() {
         ),
       );
       await setOnline(tester, false);
-      final material = tester.widget<Material>(
-        find
-            .ancestor(
-              of: find.text('No Internet Connection'),
-              matching: find.byType(Material),
-            )
-            .first,
+      expect(offlineBackground(tester), const Color(0xFF121212));
+      stopPolling();
+    });
+
+    testWidgets('uses a light background in light themes on dark devices',
+        (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: const InternetChecker(child: SizedBox()),
+        ),
       );
-      expect(material.color, const Color(0xFF121212));
+      await setOnline(tester, false);
+      expect(offlineBackground(tester), const Color(0xFFFFFFFF));
+      stopPolling();
+    });
+
+    testWidgets('brightness overrides the inferred theme', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: const InternetChecker(
+            brightness: Brightness.dark,
+            child: SizedBox(),
+          ),
+        ),
+      );
+      await setOnline(tester, false);
+      expect(offlineBackground(tester), const Color(0xFF121212));
+      stopPolling();
+    });
+
+    testWidgets('works without any design library', (tester) async {
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          builder: (context, _) => const InternetChecker(
+            showOnlineRestoredBanner: false,
+            child: Text('Main Content'),
+          ),
+        ),
+      );
+      await setOnline(tester, false);
+      expect(find.text('No Internet Connection'), findsOneWidget);
+      final style = tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text('Retry'),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style;
+      expect(style?.decoration, TextDecoration.none);
+
+      online = true;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('No Internet Connection'), findsNothing);
+      stopPolling();
+    });
+
+    testWidgets('retry button can be activated with the keyboard',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: InternetChecker(
+            showOnlineRestoredBanner: false,
+            child: SizedBox(),
+          ),
+        ),
+      );
+      await setOnline(tester, false);
+      online = true;
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('No Internet Connection'), findsNothing);
+      stopPolling();
+    });
+
+    testWidgets('retryButtonBuilder replaces the default button',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: InternetChecker(
+            showOnlineRestoredBanner: false,
+            retryButtonBuilder: (context, onRetry, isChecking) =>
+                ElevatedButton(
+              onPressed: onRetry,
+              child: Text(isChecking ? 'Checking' : 'Try again'),
+            ),
+            child: const SizedBox(),
+          ),
+        ),
+      );
+      await setOnline(tester, false);
+      expect(find.text('Retry'), findsNothing);
+
+      online = true;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('No Internet Connection'), findsNothing);
       stopPolling();
     });
 
@@ -288,7 +397,11 @@ void main() {
       await setOnline(tester, false);
       expect(find.text('No Internet Connection'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == 'Dismiss',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('No Internet Connection'), findsNothing);
       expect(dismissed, isTrue);

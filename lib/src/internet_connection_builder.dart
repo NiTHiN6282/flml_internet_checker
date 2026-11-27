@@ -20,6 +20,7 @@ class InternetConnectionBuilder extends StatelessWidget {
   /// Builds the widget for the current connection state.
   final Widget Function(BuildContext context, bool isConnected) builder;
 
+  /// Creates a widget that rebuilds with [builder] on connectivity changes.
   const InternetConnectionBuilder({super.key, required this.builder});
 
   @override

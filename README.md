@@ -18,6 +18,7 @@ A lightweight, zero-dependency, and highly customizable Flutter package to monit
 * **Lifecycle-Aware**: Pauses checking in the background to save battery and re-checks immediately on resume.
 * **Pluggable**: Use your own backend health check via `customCheck`.
 * **Dark Mode**: The default offline screen adapts to your theme.
+* **Design-Library Agnostic**: Built only on `package:flutter/widgets.dart`, so it works with `material_ui`, `cupertino_ui`, the legacy `package:flutter/material.dart` or no design library at all.
 
 ---
 
@@ -27,7 +28,7 @@ A lightweight, zero-dependency, and highly customizable Flutter package to monit
 
 ```yaml
 dependencies:
-  flml_internet_checker: ^4.0.0
+  flml_internet_checker: ^5.0.0
 ```
 
 ### 2. Setup Permissions
@@ -210,6 +211,7 @@ FLMLInternetChecker.instance.configure(
 | `internetConnectionDescription` | `String?` | `"Please check your internet settings and try again."` | Subtitle on the default blocking offline screen. `null` hides it. |
 | `textStyle` | `TextStyle?` | `null` | Custom style for the default blocking screen title. |
 | `backgroundColor` | `Color?` | White / dark surface | Background color for the default blocking screen. Adapts to dark themes when `null`. |
+| `brightness` | `Brightness?` | From theme | Forces the light or dark default offline UI. When `null`, it follows the `MaterialApp` theme. |
 | `useBanner` | `bool` | `false` | If `true`, shows a floating banner instead of blocking the page. |
 | `bannerText` | `String` | `"No Internet Connection"` | Text displayed inside the default banner. |
 | `bannerTextStyle` | `TextStyle?` | `null` | TextStyle for the banner message. |
@@ -221,7 +223,7 @@ FLMLInternetChecker.instance.configure(
 | `shouldCheckRoute` | `bool Function(Route)?` | `null` | Advanced custom callback to filter routes dynamically. |
 | `showRetryButton` | `bool` | `true` | Show/hide the manual retry button on the offline page. |
 | `retryButtonText` | `String` | `"Retry"` | Text shown on the retry button. |
-| `retryButtonStyle` | `ButtonStyle?` | `null` | Style for the retry button. |
+| `retryButtonBuilder` | `Widget Function(BuildContext, VoidCallback? onRetry, bool isChecking)?` | `null` | Builds a custom retry button. `onRetry` is `null` while a check is running. |
 | `onOfflineModeChanged` | `ValueChanged<bool>?` | `null` | Fired when the device goes offline (`true`) or online (`false`). |
 | `showOnlineRestoredBanner` | `bool` | `true` | Show a brief green banner when internet connection is restored. |
 | `onlineRestoredText` | `String` | `"Internet Connection Restored"` | Text displayed inside the restored banner. |
@@ -284,6 +286,23 @@ FLMLInternetChecker.instance.configure(
 * **Mobile & Desktop**: Opens TCP connections in parallel to every `lookupHosts` entry (port 443) and every `ipAddresses` entry (port `port`). The first successful handshake means online. If none succeeds within `timeout`, the device is offline. Sockets are closed immediately.
 * **Web**: Browsers don't allow raw sockets. The checker returns offline immediately if `navigator.onLine` is `false`. Otherwise it races lightweight `no-cors` HEAD requests to the `lookupHosts` (over HTTPS) and to your app's own origin. Browser `online`/`offline` events trigger an immediate re-check. If your app uses a strict Content-Security-Policy, allow the probe hosts in `connect-src` or use `customCheck`.
 * **Polling**: Every 15s while online and every 5s while offline (configurable). Polling pauses while the app is in the background when an `InternetChecker` widget is mounted.
+
+---
+
+## Migrating from 4.x to 5.0
+
+* `retryButtonStyle` was removed because it used Material's `ButtonStyle`. Use `retryButtonBuilder` to supply any button:
+  ```dart
+  InternetChecker(
+    retryButtonBuilder: (context, onRetry, isChecking) => FilledButton(
+      onPressed: onRetry,
+      child: Text(isChecking ? 'Checking...' : 'Retry'),
+    ),
+    child: child,
+  )
+  ```
+* A custom `placeHolder` or `bannerBuilder` no longer has a `Material` ancestor. Wrap it in `Material` if it uses `InkWell`, `ListTile`, `TextField` or similar widgets.
+* No other code changes are required.
 
 ---
 

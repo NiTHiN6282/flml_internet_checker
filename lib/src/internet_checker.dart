@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
 import 'connection_checker.dart';
 import 'internet_checker_observer.dart';
+import 'offline_ui.dart';
 
 /// Defines where the non-blocking internet checker banner is located.
 enum InternetCheckerBannerLocation {
@@ -34,6 +35,10 @@ enum _BannerKind { offline, restored }
 /// The [child] is never removed from the tree while offline: the offline
 /// screen is drawn on top of it, so navigation stacks, scroll positions and
 /// form input survive connection drops.
+///
+/// The widget only depends on `package:flutter/widgets.dart`, so it works the
+/// same in apps built with `package:material_ui`, `package:cupertino_ui`, the
+/// legacy `package:flutter/material.dart` or no design library at all.
 class InternetChecker extends StatefulWidget {
   /// The child widget to be displayed when online or when routing rules bypass the check.
   final Widget child;
@@ -59,6 +64,13 @@ class InternetChecker extends StatefulWidget {
   ///
   /// Defaults to white in light themes and a dark surface in dark themes.
   final Color? backgroundColor;
+
+  /// Whether the default offline UI uses its light or dark colors.
+  ///
+  /// When `null`, the brightness is inferred from the ambient [IconTheme],
+  /// which `MaterialApp` derives from the active theme. Pass
+  /// `Theme.of(context).brightness` (or any fixed value) to override it.
+  final Brightness? brightness;
 
   /// If true, displays a non-blocking floating banner at the top or bottom
   /// of the screen when offline instead of blocking the whole view.
@@ -97,8 +109,21 @@ class InternetChecker extends StatefulWidget {
   /// The text displayed on the retry button (Default: "Retry").
   final String retryButtonText;
 
-  /// The custom style for the retry button.
-  final ButtonStyle? retryButtonStyle;
+  /// Builds a custom retry button for the default blocking offline screen.
+  ///
+  /// `onRetry` is `null` while a check is running, and `isChecking` is `true`
+  /// during that time. Use it to plug in a button from your design system:
+  /// ```dart
+  /// retryButtonBuilder: (context, onRetry, isChecking) => FilledButton(
+  ///   onPressed: onRetry,
+  ///   child: Text(isChecking ? 'Checking...' : 'Try again'),
+  /// ),
+  /// ```
+  final Widget Function(
+    BuildContext context,
+    VoidCallback? onRetry,
+    bool isChecking,
+  )? retryButtonBuilder;
 
   /// Callback triggered whenever the connection state changes.
   ///
@@ -133,6 +158,8 @@ class InternetChecker extends StatefulWidget {
   /// Curve for the banner slide animation (Default: [Curves.fastOutSlowIn]).
   final Curve bannerAnimationCurve;
 
+  /// Creates a widget that shows an offline screen or banner over [child]
+  /// whenever the device loses internet access.
   const InternetChecker({
     super.key,
     required this.child,
@@ -142,6 +169,7 @@ class InternetChecker extends StatefulWidget {
         "Please check your internet settings and try again.",
     this.textStyle,
     this.backgroundColor,
+    this.brightness,
     this.useBanner = false,
     this.bannerText = "No Internet Connection",
     this.bannerTextStyle,
@@ -153,7 +181,7 @@ class InternetChecker extends StatefulWidget {
     this.shouldCheckRoute,
     this.showRetryButton = true,
     this.retryButtonText = "Retry",
-    this.retryButtonStyle,
+    this.retryButtonBuilder,
     this.onOfflineModeChanged,
     this.showOnlineRestoredBanner = true,
     this.onlineRestoredText = "Internet Connection Restored",
@@ -335,7 +363,8 @@ class _InternetCheckerState extends State<InternetChecker>
     widget.onBannerDismissed?.call();
   }
 
-  Widget _buildDefaultBlockingOfflineView(bool isDark) {
+  Widget _buildDefaultBlockingOfflineView(BuildContext context, bool isDark) {
+    final onRetry = _isChecking ? null : _handleRetry;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -343,13 +372,13 @@ class _InternetCheckerState extends State<InternetChecker>
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: isDark ? Colors.grey[850] : Colors.grey[100],
+            color: isDark ? const Color(0xFF303030) : const Color(0xFFF5F5F5),
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            Icons.wifi_off_rounded,
+          child: WifiStatusIcon(
+            offline: true,
             size: 72,
-            color: isDark ? Colors.grey[400] : Colors.grey[600],
+            color: isDark ? const Color(0xFFBDBDBD) : const Color(0xFF757575),
           ),
         ),
         const SizedBox(height: 24),
@@ -370,66 +399,57 @@ class _InternetCheckerState extends State<InternetChecker>
             widget.internetConnectionDescription!,
             style: TextStyle(
               fontSize: 14,
-              color: isDark ? Colors.grey[400] : Colors.grey[500],
+              color: isDark ? const Color(0xFFBDBDBD) : const Color(0xFF9E9E9E),
             ),
             textAlign: TextAlign.center,
           ),
         ],
         if (widget.showRetryButton) ...[
           const SizedBox(height: 32),
-          ElevatedButton(
-            onPressed: _isChecking ? null : _handleRetry,
-            style: widget.retryButtonStyle ??
-                ElevatedButton.styleFrom(
-                  backgroundColor:
-                      isDark ? Colors.white : const Color(0xFF1E1E24),
-                  foregroundColor:
-                      isDark ? const Color(0xFF1E1E24) : Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  elevation: 2,
-                ),
-            child: _isChecking
-                ? SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isDark ? const Color(0xFF1E1E24) : Colors.white,
-                      ),
-                    ),
-                  )
-                : Text(
-                    widget.retryButtonText,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-          ),
-        ]
+          widget.retryButtonBuilder?.call(context, onRetry, _isChecking) ??
+              RetryButton(
+                onPressed: onRetry,
+                isChecking: _isChecking,
+                label: widget.retryButtonText,
+                backgroundColor:
+                    isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1E1E24),
+                foregroundColor:
+                    isDark ? const Color(0xFF1E1E24) : const Color(0xFFFFFFFF),
+              ),
+        ],
       ],
     );
   }
 
+  /// The brightness used by the default offline UI.
+  ///
+  /// `MaterialApp` installs an [IconTheme] whose default color is near-black
+  /// in light themes and white in dark themes, so its luminance reveals the
+  /// active theme without depending on a design library.
+  Brightness _resolveBrightness(BuildContext context) {
+    final explicit = widget.brightness;
+    if (explicit != null) return explicit;
+    final iconColor = IconTheme.of(context).color;
+    if (iconColor == null) return Brightness.light;
+    return iconColor.computeLuminance() > 0.5
+        ? Brightness.dark
+        : Brightness.light;
+  }
+
   Widget _buildBlockingView(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
+    final isDark = _resolveBrightness(context) == Brightness.dark;
+    return ColoredBox(
       color: widget.backgroundColor ??
-          (isDark ? const Color(0xFF121212) : Colors.white),
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child:
-                widget.placeHolder ?? _buildDefaultBlockingOfflineView(isDark),
+          (isDark ? const Color(0xFF121212) : const Color(0xFFFFFFFF)),
+      child: DefaultTextStyle(
+        style: offlineBaseTextStyle(isDark: isDark),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24.0),
+              child: widget.placeHolder ??
+                  _buildDefaultBlockingOfflineView(context, isDark),
+            ),
           ),
         ),
       ),
@@ -438,7 +458,7 @@ class _InternetCheckerState extends State<InternetChecker>
 
   Widget _buildBannerShell({
     required Color color,
-    required IconData icon,
+    required bool offline,
     required String text,
     required TextStyle? textStyle,
     Widget? trailing,
@@ -460,14 +480,18 @@ class _InternetCheckerState extends State<InternetChecker>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white, size: 20),
+          WifiStatusIcon(
+            offline: offline,
+            color: const Color(0xFFFFFFFF),
+            size: 20,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               text,
               style: textStyle ??
                   const TextStyle(
-                    color: Colors.white,
+                    color: Color(0xFFFFFFFF),
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
@@ -486,7 +510,7 @@ class _InternetCheckerState extends State<InternetChecker>
     final banner = widget.bannerBuilder?.call(context, _isConnected) ??
         _buildBannerShell(
           color: widget.bannerBackgroundColor ?? const Color(0xFFD32F2F),
-          icon: Icons.wifi_off_rounded,
+          offline: true,
           text: widget.bannerText,
           textStyle: widget.bannerTextStyle,
           trailing: widget.dismissibleBanner
@@ -498,11 +522,7 @@ class _InternetCheckerState extends State<InternetChecker>
                     onTap: () => _dismissBanner(swiped: false),
                     child: const Padding(
                       padding: EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.close_rounded,
-                        color: Colors.white70,
-                        size: 20,
-                      ),
+                      child: CloseIcon(color: Color(0xB3FFFFFF), size: 20),
                     ),
                   ),
                 )
@@ -521,7 +541,7 @@ class _InternetCheckerState extends State<InternetChecker>
   Widget _buildRestoredBanner() {
     return _buildBannerShell(
       color: widget.onlineRestoredBackgroundColor ?? const Color(0xFF2E7D32),
-      icon: Icons.wifi_rounded,
+      offline: false,
       text: widget.onlineRestoredText,
       textStyle: widget.onlineRestoredTextStyle,
     );
@@ -550,8 +570,10 @@ class _InternetCheckerState extends State<InternetChecker>
       child: SafeArea(
         top: isTop,
         bottom: !isTop,
-        child: Material(
-          type: MaterialType.transparency,
+        child: DefaultTextStyle(
+          style: offlineBaseTextStyle(
+            isDark: _resolveBrightness(context) == Brightness.dark,
+          ),
           child: AnimatedSwitcher(
             key: ValueKey(_bannerGeneration),
             duration: widget.bannerAnimationDuration,

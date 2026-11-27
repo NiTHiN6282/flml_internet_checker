@@ -1,3 +1,18 @@
+## 5.0.0
+
+Flutter 3.50 deprecates the design libraries inside the framework (`package:flutter/material.dart`, `package:flutter/cupertino.dart`) in favor of the standalone `material_ui` and `cupertino_ui` packages. This package no longer imports either: it is built only on `package:flutter/widgets.dart`.
+
+- **Works with any design library**: apps using `material_ui`, `cupertino_ui`, the legacy `package:flutter/material.dart` or plain `WidgetsApp` all work the same. Still zero dependencies, still Flutter 3.24+.
+- The default offline screen, retry button, spinner and Wi-Fi icons are now drawn with widgets-layer code. They look the same as before and no longer need the Material icon font.
+- The default retry button supports keyboard activation, focus highlighting, a hover cursor and screen readers.
+- New `retryButtonBuilder` to plug in a button from your own design system.
+- New `brightness` parameter to force the light or dark offline UI. When omitted, the theme brightness is still detected automatically from `MaterialApp`.
+- Fixes the pub.dev static analysis warning about the deprecated `package:flutter/material.dart` import.
+
+### Breaking changes
+- `retryButtonStyle` (a Material `ButtonStyle`) was removed. Use `retryButtonBuilder` instead.
+- The blocking offline screen and banners no longer wrap their content in a Material `Material` widget. If a custom `placeHolder` or `bannerBuilder` uses widgets that need a `Material` ancestor (such as `InkWell`, `ListTile` or `TextField`), wrap it in `Material` yourself.
+
 ## 4.0.1
 
 - Shortened the package description in `pubspec.yaml` to meet pub.dev's 60-180 character guideline.
